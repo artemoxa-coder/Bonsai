@@ -1,0 +1,71 @@
+<!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Бонсай</title><style>
+:root{--bg:#e6eee6;--ink:#16291f;--glass:rgba(255,255,255,.45);--edge:rgba(255,255,255,.8);--acc:#3f7d52;--a:#a9d3ac;--b:#f3c6cf}
+[data-t=dark]{--bg:#0e1d18;--ink:#e8f3ea;--glass:rgba(160,220,185,.09);--edge:rgba(210,255,225,.2);--a:#24573f;--b:#5a2f45}
+*{box-sizing:border-box}body{margin:0;font-family:sans-serif;color:var(--ink);background:radial-gradient(circle at 10% 5%,var(--a),transparent 45%),radial-gradient(circle at 95% 75%,var(--b),transparent 45%),var(--bg) fixed;min-height:100vh;padding:16px 14px 210px}
+.g{background:var(--glass);border:1px solid var(--edge);border-radius:22px;backdrop-filter:blur(18px) saturate(170%);-webkit-backdrop-filter:blur(18px) saturate(170%);box-shadow:inset 0 1px 0 var(--edge),0 10px 30px rgba(0,30,15,.14)}
+button,input,select{font:inherit;color:inherit;background:var(--glass);border:1px solid var(--edge);border-radius:14px;padding:10px 12px}select option{color:#000}
+header{display:flex;gap:10px;align-items:center}h1{flex:1;margin:0;font:600 26px serif}#av{width:44px;height:44px;border-radius:50%;padding:0;font-size:24px}
+.row{display:flex;gap:8px;margin:10px 0;flex-wrap:wrap}.row>input,.row>select{flex:1;min-width:0}
+.t{display:flex;align-items:center;gap:8px;padding:10px 12px;margin:8px 0}.t div{flex:1;min-width:0;overflow-wrap:anywhere}small{display:block;opacity:.65}.on{outline:2px solid var(--acc)}
+footer{position:fixed;left:10px;right:10px;bottom:10px;padding:12px}footer .row{justify-content:center;margin:6px 0}#seek{width:100%;accent-color:var(--acc)}
+#prof{padding:14px}[hidden]{display:none!important}
+</style></head><body>
+<header><h1 id="hi">Бонсай</h1><button id="theme">Тема</button><button id="av">🌳</button></header>
+<section id="prof" class="g row" hidden><input id="nm" placeholder="Ваше ім’я"><input id="em" placeholder="Емодзі аватара" maxlength="4"><label>Колір <input type="color" id="col" value="#3f7d52"></label></section>
+<div class="row"><select id="pl"></select><button id="new">Новий</button><button id="edit">Змінити</button><button id="del">Видалити</button></div>
+<div class="row"><input id="q" placeholder="Пошук"><select id="sort"><option value="added">За додаванням</option><option value="title">За назвою</option><option value="artist">За автором</option><option value="plays">Найчастіші</option><option value="fav">Спершу вподобані</option></select></div>
+<div class="row"><button id="add">Додати музику</button><button id="imp">Імпорт списку CSV</button></div>
+<input type="file" id="fa" accept="audio/*" multiple hidden><input type="file" id="fc" accept=".csv,.txt,text/*" hidden>
+<main id="list"></main>
+<footer class="g"><div id="now">Нічого не грає</div><input type="range" id="seek" value="0" max="100">
+<div class="row"><button id="sh">Перемішати</button><button id="prev">⏮</button><button id="play">▶</button><button id="next">⏭</button><button id="rep">Повтор</button></div></footer>
+<script>
+const $=i=>document.getElementById(i),au=new Audio();
+let S={t:[],p:[{id:'all',name:'Уся музика',ico:'🌿'}],pr:{theme:'light',name:'',em:'🌳',col:'#3f7d52'}};
+try{S=JSON.parse(localStorage.bonsai)||S}catch(e){}
+let db,cur,view=[],shuffle=false,repeat=false;
+const save=()=>localStorage.bonsai=JSON.stringify(S);
+const rq=indexedDB.open('bonsai',1);rq.onupgradeneeded=()=>rq.result.createObjectStore('f');rq.onsuccess=()=>db=rq.result;
+const st=m=>db.transaction('f',m).objectStore('f');
+const pl=()=>S.p.find(p=>p.id==$('pl').value)||S.p[0];
+function profile(){const p=S.pr,r=document.documentElement;r.dataset.t=p.theme;r.style.setProperty('--acc',p.col);$('av').textContent=p.em||'🌳';$('hi').textContent=p.name?'Бонсай · '+p.name:'Бонсай';$('nm').value=p.name;$('em').value=p.em;$('col').value=p.col}
+function lists(sel){$('pl').replaceChildren(...S.p.map(p=>new Option(p.ico+' '+p.name,p.id)));$('pl').value=sel||'all';render()}
+function btn(txt,fn){const b=document.createElement('button');b.textContent=txt;b.onclick=e=>{e.stopPropagation();fn()};return b}
+function render(){const p=pl(),q=$('q').value.toLowerCase(),k=$('sort').value;
+view=S.t.filter(t=>(p.id=='all'||t.pl.includes(p.id))&&(t.title+' '+t.artist).toLowerCase().includes(q));
+if(k=='title'||k=='artist')view.sort((a,b)=>a[k].localeCompare(b[k],'uk'));
+if(k=='plays')view.sort((a,b)=>b.plays-a.plays);if(k=='fav')view.sort((a,b)=>b.fav-a.fav);
+$('list').replaceChildren(...view.map(t=>{const d=document.createElement('article');d.className='g t'+(t.id==cur?' on':'');
+const i=document.createElement('div'),s=document.createElement('small');i.textContent=t.title;s.textContent=t.artist+(t.file?'':' · без файлу');i.append(s);
+d.append(i,btn(t.fav?'♥':'♡',()=>{t.fav=!t.fav;save();render()}),btn('＋',()=>addTo(t)),btn('✕',()=>remove(t)));d.onclick=()=>play(t);return d}));
+if(!view.length)$('list').textContent='Тут порожньо. Натисніть «Додати музику» й виберіть файли з телефону.'}
+function addTo(t){const o=S.p.slice(1);if(!o.length)return alert('Спершу створіть плейлист кнопкою «Новий».');
+const n=prompt('Номер плейлиста:\n'+o.map((p,i)=>i+1+'. '+p.name).join('\n'));const p=o[n-1];if(p&&!t.pl.includes(p.id)){t.pl.push(p.id);save()}}
+function remove(t){const p=pl();if(!confirm(p.id=='all'?'Видалити трек з бібліотеки?':'Прибрати з плейлиста?'))return;
+if(p.id=='all'){S.t=S.t.filter(x=>x!=t);st('readwrite').delete(t.id);if(cur==t.id){au.pause();cur=null}}else t.pl=t.pl.filter(x=>x!=p.id);save();render()}
+function play(t){if(!t.file)return alert('Це запис з імпортованого списку. Додайте аудіофайл з такою ж назвою.');
+const r=st('readonly').get(t.id);r.onsuccess=()=>{URL.revokeObjectURL(au.src);au.src=URL.createObjectURL(r.result);au.play();cur=t.id;t.plays++;save();$('now').textContent=t.title+' — '+t.artist;render()}}
+function step(d){const a=view.filter(t=>t.file);if(!a.length)return;let i=a.findIndex(t=>t.id==cur);i=shuffle?Math.floor(Math.random()*a.length):(i+d+a.length)%a.length;play(a[i])}
+function addTrack(title,artist,file){const id=Date.now()+'-'+Math.random().toString(36).slice(2),p=pl().id;const t={id,title,artist:artist||'Невідомий автор',file,fav:false,plays:0,pl:p=='all'?[]:[p]};S.t.push(t);return t}
+$('fa').onchange=e=>{for(const f of e.target.files){const n=f.name.replace(/\.[^.]+$/,''),x=n.split(' - '),title=x.length>1?x.slice(1).join(' - '):n,artist=x.length>1?x[0]:'';
+let t=S.t.find(t=>!t.file&&t.title.toLowerCase()==title.toLowerCase());if(t)t.file=true;else t=addTrack(title,artist,true);st('readwrite').put(f,t.id)}save();render();e.target.value=''};
+function csv(line){const out=[];let c='',q=false;for(let i=0;i<line.length;i++){const h=line[i];if(h=='"'){if(q&&line[i+1]=='"'){c+=h;i++}else q=!q}else if(h==','&&!q){out.push(c);c=''}else c+=h}out.push(c);return out}
+$('fc').onchange=async e=>{const f=e.target.files[0];if(!f)return;const rows=(await f.text()).replace(/^\ufeff/,'').split(/\r?\n/).filter(Boolean).map(csv);
+const h=rows[0].map(x=>x.toLowerCase()),find=r=>h.findIndex(x=>r.test(x));let ti=find(/track name|^title|назва|song title/),ai=find(/artist|виконавець|автор/);
+if(ti<0){ti=0;ai=1}else rows.shift();
+const p={id:'p'+Date.now(),name:f.name.replace(/\.[^.]+$/,''),ico:'📥'};S.p.push(p);$('pl').append(new Option(p.name,p.id));$('pl').value=p.id;
+for(const r of rows)if(r[ti])addTrack(r[ti],r[ai],false);save();lists(p.id);e.target.value=''};
+$('new').onclick=()=>{const name=prompt('Назва плейлиста');if(!name)return;const p={id:'p'+Date.now(),name,ico:'🎵'};S.p.push(p);save();lists(p.id)};
+$('edit').onclick=()=>{const p=pl();if(p.id=='all')return;p.name=prompt('Назва',p.name)||p.name;p.ico=prompt('Емодзі обкладинки',p.ico)||p.ico;save();lists(p.id)};
+$('del').onclick=()=>{const p=pl();if(p.id=='all'||!confirm('Видалити плейлист «'+p.name+'»?'))return;S.p=S.p.filter(x=>x!=p);S.t.forEach(t=>t.pl=t.pl.filter(x=>x!=p.id));save();lists()};
+$('add').onclick=()=>$('fa').click();$('imp').onclick=()=>$('fc').click();
+$('pl').onchange=$('sort').onchange=$('q').oninput=render;
+$('theme').onclick=()=>{S.pr.theme=S.pr.theme=='dark'?'light':'dark';save();profile()};
+$('av').onclick=()=>$('prof').hidden=!$('prof').hidden;
+$('prof').onchange=()=>{Object.assign(S.pr,{name:$('nm').value,em:$('em').value,col:$('col').value});save();profile()};
+$('play').onclick=()=>!cur?step(1):au.paused?au.play():au.pause();au.onplay=()=>$('play').textContent='⏸';au.onpause=()=>$('play').textContent='▶';
+$('next').onclick=()=>step(1);$('prev').onclick=()=>step(-1);au.onended=()=>repeat?au.play():step(1);
+$('sh').onclick=()=>{shuffle=!shuffle;$('sh').classList.toggle('on',shuffle)};$('rep').onclick=()=>{repeat=!repeat;$('rep').classList.toggle('on',repeat)};
+au.ontimeupdate=()=>$('seek').value=au.currentTime/au.duration*100||0;$('seek').oninput=e=>{if(au.duration)au.currentTime=e.target.value/100*au.duration};
+profile();lists();
+</script></body></html>
